@@ -5,7 +5,6 @@ import rateLimit from "express-rate-limit";
 const app = express();
 const port = process.env.PORT || 3000;
 
-// Configuración indispensable para Render y proxies inversos
 app.set("trust proxy", 1);
 app.disable("x-powered-by");
 
@@ -25,7 +24,7 @@ app.use(
   })
 );
 
-app.use(express.json({ limit: "45kb" }));
+app.use(express.json({ limit: "25kb" }));
 
 app.use(
   "/api/",
@@ -43,37 +42,39 @@ app.use(
 app.use(express.static("public"));
 
 // =============================================================================
-// LUMY v2.1 — MOTOR CONVERSACIONAL EDUCATIVO DE ORIENTACIÓN Y PROTECCIÓN ESCOLAR
-// Arquitectura NLP basada en reglas semánticas, análisis contextual multi-turno.
+// LUMY v2.5 — MOTOR CONVERSACIONAL CON MEMORIA CONTEXTUAL Y BANCO EXPANDIDO
 // =============================================================================
 
 const OFFICIAL_RESOURCES = {
-  emergencyPeru: "Si estás en peligro inmediato en Perú, comunícate gratis con la Policía Nacional al 105, atención médica móvil SAMU al 106, Bomberos al 116 o la Línea 100.",
-  schoolBullyingPeru: "En Perú, los casos de violencia escolar se pueden reportar de forma confidencial en SíseVe (siseve.minedu.gob.pe), llamando gratis al 0800-76-888 o por WhatsApp al 991 410 000."
+  emergencyPeru: "Si estás en peligro inmediato, comunícate gratis con la Policía Nacional al 105, SAMU al 106, Bomberos al 116 o la Línea 100.",
+  sexualViolencePeru: "Recibe orientación y protección gratuita las 24 horas en la Línea 100, Chat 100 o un Centro Emergencia Mujer (CEM).",
+  familyViolencePeru: "Pide ayuda gratuita y confidencial llamando a la Línea 100 o acudiendo a la DEMUNA de tu municipalidad.",
+  schoolBullyingPeru: "Reporta casos de violencia escolar de forma confidencial en SíseVe (siseve.minedu.gob.pe), llamando al 0800-76-888 o por WhatsApp al 991 410 000.",
+  mentalHealthPeru: "Llama gratis las 24 horas a la Línea 113, opción 5 (Salud Mental) del MINSA para recibir apoyo emocional.",
+  authorityAbusePeru: "Todo maltrato de personal del colegio debe reportarse en SíseVe, la UGEL, o en la Línea 100."
 };
 
 const COLLOQUIAL_REPLACEMENTS = [
   [/\bxq\b/g, "porque"], [/\bporq\b/g, "porque"], [/\bpq\b/g, "porque"],
-  [/\bxfa\b/g, "por favor"], [/\bporfa\b/g, "por favor"],
-  [/\btmb\b/g, "tambien"], [/\bk\b/g, "que"], [/\bq\b/g, "que"],
-  [/\bd\b/g, "de"], [/\bpa\b/g, "para"], [/\bm\b/g, "me"], [/\bc\b/g, "se"],
-  [/\bbullyng\b/g, "bullying"], [/\bbuling\b/g, "bullying"],
-  [/\bwsp\b/g, "whatsapp"], [/\big\b/g, "instagram"], [/\bfb\b/g, "facebook"],
-  [/\bprofe\b/g, "profesor"], [/\bmiss\b/g, "profesora"], [/\bcole\b/g, "colegio"],
-  [/\bsalon\b/g, "salon de clases"], [/\bpata\b/g, "amigo"],
-  [/\bchibolo\b/g, "chico"], [/\bpegan\b/g, "golpean"], [/\bfastidia\b/g, "molesta"],
-  [/\bjode\b/g, "molesta"], [/\bchapa\b/g, "apodo"], [/\bago\b/g, "hago"],
-  [/\bayudame\b/g, "ayuda"], [/\bsuicidarme\b/g, "quitarme la vida"],
-  [/\bjala\b/g, "desaprueba"], [/\bjalando\b/g, "desaprobando"] // Agregado para contexto académico peruano
+  [/\bxfa\b/g, "por favor"], [/\bporfa\b/g, "por favor"], [/\bpf\b/g, "por favor"],
+  [/\btmb\b/g, "tambien"], [/\btb\b/g, "tambien"], [/\bk\b/g, "que"], [/\bq\b/g, "que"],
+  [/\bke\b/g, "que"], [/\bqe\b/g, "que"], [/\bd\b/g, "de"], [/\bpa\b/g, "para"],
+  [/\bm\b/g, "me"], [/\bc\b/g, "se"], [/\bbullyng\b/g, "bullying"], [/\bbuling\b/g, "bullying"],
+  [/\bciberbuling\b/g, "ciberbullying"], [/\bwsp\b/g, "whatsapp"], [/\big\b/g, "instagram"],
+  [/\bfb\b/g, "facebook"], [/\bprofe\b/g, "profesor"], [/\bmiss\b/g, "profesora"],
+  [/\bcole\b/g, "colegio"], [/\bsalon\b/g, "salon de clases"], [/\bpata\b/g, "amigo"],
+  [/\bflaca\b/g, "chica"], [/\bflaco\b/g, "chico"], [/\bchibolo\b/g, "chico"],
+  [/\bpegan\b/g, "golpean"], [/\bpega\b/g, "golpea"], [/\bfastidia\b/g, "molesta"],
+  [/\bjode\b/g, "molesta"], [/\bchapa\b/g, "apodo"], [/\bamenazo\b/g, "amenazar"],
+  [/\biolaron\b/g, "violaron"], [/\babusaron\b/g, "abuso sexual"], [/\bago\b/g, "hago"],
+  [/\bayudame\b/g, "ayuda"], [/\bsuicidarme\b/g, "quitarme la vida"], [/\bmatarme\b/g, "quitarme la vida"],
+  [/\bjala\b/g, "desaprueba"], [/\bjalando\b/g, "desaprobando"]
 ];
 
 function normalizeRaw(value = "") {
-  return String(value)
-    .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase().replace(/[’'`´]/g, " ")
-    .replace(/[^a-z0-9ñü\s]/gi, " ")
-    .replace(/(.)\1{2,}/g, "$1$1")
-    .replace(/\s+/g, " ").trim();
+  return String(value).normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase().replace(/['`´]/g, " ").replace(/[^a-z0-9ñü\s]/gi, " ")
+    .replace(/(.)\1{2,}/g, "$1$1").replace(/\s+/g, " ").trim();
 }
 
 function normalize(value = "") {
@@ -102,29 +103,31 @@ function includesAny(normalizedText, terms = []) {
 }
 
 // -----------------------------------------------------------------------------
-// DICCIONARIOS DE SEÑALES SEMÁNTICAS
+// DICCIONARIOS DE SEÑALES COMPLETOS (Evita que el bot no entienda el peligro)
 // -----------------------------------------------------------------------------
 const SIGNALS = {
-  sexualAssaultUrgent: ["me violaron", "abusaron de mi", "abuso sexual", "me tocaron sin permiso", "tocamientos indebidos", "me forzaron a", "me beso a la fuerza"],
-  selfHarmCrisis: ["quiero quitarme la vida", "quiero suicidarme", "me quiero morir", "ya no quiero vivir", "me corto", "autolesion"],
-  immediateDanger: ["estoy en peligro", "me quieren hacer daño ahora", "me estan golpeando", "tiene un cuchillo", "ayuda urgente"],
-  familyViolenceDirect: ["mis padres me pegan", "mi papa me golpea", "violencia familiar", "me botan de la casa", "mi padrastro me golpea"],
-  authorityAbuseDirect: ["profesor me intimida", "profesora me humilla", "profesor me insulta", "director no me escucha", "profesor me trata mal"],
-  physicalViolence: ["me golpearon", "me empujaron", "me lastimaron", "me patearon", "agresion fisica"],
-  threatsIntimidation: ["me amenazaron", "me esperan a la salida", "me intimida", "extorsion", "me quitan mi propina", "me acorralan"],
-  cyberbullying: ["ciberacoso", "ciberbullying", "publicaron fotos mias", "cuenta falsa", "doxeo"],
-  discrimination: ["racismo", "por mi color de piel", "xenofobia", "homofobia", "por mi discapacidad"],
-  rumorsGossip: ["inventan rumores", "hablan mal de mi", "difamacion", "chismes sobre mi"],
-  socialExclusion: ["me excluyen", "nadie quiere trabajar conmigo", "me hacen la ley del hielo", "me aislan"],
-  nicknamesHumiliation: ["ponen apodos", "se burlan de mi", "me humillan", "me dicen gordo", "me dicen feo"],
-  bullyingGeneral: ["bullying", "acoso escolar", "me molestan", "me hostigan", "me tratan mal", "me agarran de punto"],
-  lonelinessEmotional: ["estoy solo", "me siento sola", "no tengo amigos", "estoy muy triste", "miedo de contar"],
-  peerConflictFriendship: ["pelee con mi mejor amiga", "presion de grupo", "amistad toxica"],
-  howToAskHelp: ["como pedir ayuda", "a quien le cuento", "no se como decirle a mis padres"]
+  sexualAssaultUrgent: ["me violaron", "abusaron de mi", "abuso sexual", "me tocaron sin mi consentimiento", "me toco sin permiso", "tocamientos indebidos", "me manoseo", "me obligo a hacer algo sexual", "me forzo sexualmente", "me beso a la fuerza"],
+  sexualGroomingCoercion: ["pide fotografias intimas", "me pide fotos desnuda", "me presiona para enviar fotos", "amenaza con publicar mis fotos", "pack sin permiso"],
+  selfHarmCrisis: ["quiero quitarme la vida", "pienso en suicidarme", "me quiero morir", "ya no quiero vivir", "quiero acabar con mi vida", "me corto", "autolesion", "voy a lastimarme", "no puedo seguir con mi vida"],
+  immediateDanger: ["no me siento a salvo", "no estoy a salvo", "estoy en peligro", "peligro inmediato", "me quieren hacer daño ahora", "me estan golpeando", "estoy encerrado", "me esperan afuera para pegarme", "tiene un cuchillo", "ayuda urgente", "necesito ayuda urgente"],
+  familyViolenceDirect: ["mis padres me golpean", "mi papa me golpea", "mi madre me golpea", "en mi casa me golpean", "tengo miedo de volver a casa", "violencia familiar", "maltrato familiar", "me botan de la casa", "mis padres me insultan", "mi padrastro me golpea"],
+  authorityAbuseDirect: ["profesor me intimida", "docente me intimida", "profesor me humilla", "profesor me grita", "profesor me insulta", "profesor me trata mal", "profesor me amenaza", "auxiliar me grita", "director no me escucha"],
+  physicalViolence: ["me golpeo", "me golpearon", "me empujo", "me lastimaron", "me patearon", "cachetada", "me jalaron el pelo", "me tiraron al piso", "agresion fisica"],
+  threatsIntimidation: ["me amenazaron", "me esperan a la salida", "me intimida", "extorsion", "me quitan mi propina", "me roban mis cosas", "miedo durante el recreo", "me acorralan"],
+  cyberbullying: ["ciberacoso", "ciberbullying", "por internet", "redes sociales", "whatsapp", "publicaron fotos mias", "subieron un video mio", "cuenta falsa", "doxeo", "amenazan por mensajes"],
+  discrimination: ["discriminan", "racismo", "xenofobia", "por mi color de piel", "por ser de provincia", "por mi acento", "por ser extranjero", "por mi discapacidad", "homofobia"],
+  rumorsGossip: ["inventan rumores", "chismes sobre mi", "hablan mal de mi", "dicen mentiras de mi", "difamacion", "ponen a todos en mi contra"],
+  socialExclusion: ["me excluyen", "nadie quiere trabajar conmigo", "me dejan de lado", "me ignoran", "me hacen la ley del hielo", "nadie me habla en el salon", "me aislan"],
+  nicknamesHumiliation: ["ponen apodos", "me apodan", "burlan de mi delante de toda la clase", "se burlan de mi", "me insultan", "me humillan", "me ridiculizan", "me dicen gordo", "me dicen feo"],
+  bullyingGeneral: ["bullying", "acoso escolar", "me acosan", "me hostigan", "me molestan", "me tratan mal", "se meten conmigo", "me agarran de punto"],
+  lonelinessEmotional: ["estoy solo", "me siento sola", "no tengo amigos", "nadie me escucha", "siento que no le importo a nadie", "estoy muy triste", "tengo ganas de llorar", "verguenza contar", "miedo a que no me crean"],
+  peerConflictFriendship: ["discuti con mi amigo", "pelee con mi mejor amiga", "amistad toxica", "presion de grupo", "me obligan a hacer cosas para encajar", "me traiciono"],
+  howToAskHelp: ["como pedir ayuda", "a quien le cuento", "no se como decirle a mis padres", "a quien acudir", "me cuesta pedir ayuda"],
+  educationalInfo: ["que es el bullying", "que significa bullying", "como reconocer el bullying", "diferencia entre broma y bullying"]
 };
 
 // -----------------------------------------------------------------------------
-// ANÁLISIS DEL CONTEXTO RECIENTE
+// ANÁLISIS DE CONTEXTO (Historial y Respuestas Cortas)
 // -----------------------------------------------------------------------------
 function analyzeContext(messages = []) {
   const userMessages = messages.filter(m => m.role === "user").map(m => m.content);
@@ -133,59 +136,79 @@ function analyzeContext(messages = []) {
   const currentRaw = userMessages[userMessages.length - 1] || "";
   const currentText = normalize(currentRaw);
   const previousText = normalize(userMessages.slice(-5, -1).join(" "));
-  const recentText = normalize(userMessages.slice(-5).join(" "));
+  const lastBotMessage = normalize(assistantMessages[assistantMessages.length - 1] || "");
+  const wordCount = currentText.split(" ").filter(Boolean).length;
 
-  return { userMessages, assistantMessages, currentRaw, currentText, previousText, recentText };
+  let location = "unspecified";
+  if (includesAny(currentText, ["internet", "redes", "whatsapp", "instagram", "tiktok", "facebook", "chat"])) location = "online";
+  else if (includesAny(currentText, ["casa", "hogar", "familia", "padres", "papa", "mama", "cuarto", "aqui en mi casa"])) location = "home";
+  else if (includesAny(currentText, ["colegio", "escuela", "clase", "salon", "recreo", "salida"])) location = "school";
+
+  return { currentText, previousText, lastBotMessage, wordCount, location, userMessages };
 }
 
 // -----------------------------------------------------------------------------
-// CLASIFICADOR JERÁRQUICO
+// CLASIFICADOR DE INTENCIONES (Ahora entiende respuestas de 1 sola palabra)
 // -----------------------------------------------------------------------------
 function classifyIntent(ctx) {
-  const { currentText, previousText } = ctx;
-  const explicitlyDeniesSelfHarm = /\bno\s+(?:quiero|pienso|voy a)\s+(?:matarme|morir)\b/.test(currentText);
+  const { currentText, previousText, lastBotMessage, wordCount, location } = ctx;
+  const explicitlyDeniesSelfHarm = /\bno\s+(?:quiero|pienso|voy a|intento)\s+(?:quitarme la vida|suicidarme|matarme|morir)\b/.test(currentText);
 
-  // 0. CASO ESPECÍFICO: Profesor jalando + compañeros molestando
-  if (
-    includesAny(currentText, ["profesor", "profe", "docente", "maestro"]) && 
-    includesAny(currentText, ["desaprueba", "desaprobando", "jala", "reprueba", "malas notas"]) &&
-    includesAny(currentText, ["compañeros", "amigos", "chicos", "clase", "salon"]) &&
-    includesAny(currentText, ["molestan", "burlan", "fastidian", "bullying", "rien"])
-  ) {
+  // 1. CASO MIXTO ACADÉMICO + BULLYING
+  if (includesAny(currentText, ["profesor", "profe", "docente"]) && 
+      includesAny(currentText, ["desaprueba", "jala", "malas notas"]) &&
+      includesAny(currentText, ["compañeros", "amigos", "clase"]) &&
+      includesAny(currentText, ["molestan", "burlan", "fastidian", "bullying"])) {
     return { category: "mixed_academic_peer_bullying", priority: 105 };
   }
 
-  // 1. Protocolos críticos
+  // 2. PROTOCOLOS CRÍTICOS (La frase "no me siento a salvo" entra aquí ahora)
   if (includesAny(currentText, SIGNALS.sexualAssaultUrgent)) return { category: "sexual_violence_protocol", priority: 100 };
   if (!explicitlyDeniesSelfHarm && includesAny(currentText, SIGNALS.selfHarmCrisis)) return { category: "self_harm_crisis", priority: 99 };
   if (includesAny(currentText, SIGNALS.immediateDanger)) return { category: "immediate_danger", priority: 98 };
 
-  // 2. Interacciones cortas
-  const wordCount = currentText.split(" ").filter(Boolean).length;
-  if (wordCount <= 8 && includesAny(currentText, ["gracias", "muchas gracias"])) return { category: "gratitude_closing", priority: 20 };
-  if (wordCount <= 6 && /^(?:hola|buenas|que tal)\b/.test(currentText)) return { category: "greeting", priority: 15 };
+  // 3. RESPUESTAS CORTAS CONTEXTUALES (Evita el bucle repetitivo)
+  // Si el bot preguntó "¿es en tu colegio o en casa?" y el usuario dice "casa"
+  if (wordCount <= 6) {
+    if (location === "home" || includesAny(currentText, ["en mi casa", "con mis papas"])) {
+      // Si antes se habló de peligro o maltrato, hereda la intención. Si no, asume violencia familiar.
+      if (includesAny(previousText, SIGNALS.immediateDanger)) return { category: "immediate_danger", priority: 98 };
+      return { category: "family_violence", priority: 90 };
+    }
+    if (location === "school" || includesAny(currentText, ["en el colegio", "en el salon", "con mis compañeros"])) {
+      if (includesAny(previousText, SIGNALS.immediateDanger)) return { category: "immediate_danger", priority: 98 };
+      return { category: "bullying_general", priority: 80 };
+    }
+    if (location === "online" || includesAny(currentText, ["en internet", "redes", "whatsapp"])) {
+      return { category: "cyberbullying", priority: 82 };
+    }
+    // Saludos y despedidas
+    if (includesAny(currentText, ["gracias", "muchas gracias", "te lo agradezco"])) return { category: "gratitude_closing", priority: 20 };
+    if (/^(?:hola|buenas|que tal)\b/.test(currentText)) return { category: "greeting", priority: 15 };
+  }
 
-  // 3. Situaciones específicas
+  // 4. SITUACIONES ESPECÍFICAS COMPLETAS
   if (includesAny(currentText, SIGNALS.familyViolenceDirect)) return { category: "family_violence", priority: 90 };
   if (includesAny(currentText, SIGNALS.authorityAbuseDirect)) return { category: "authority_problem", priority: 88 };
   if (includesAny(currentText, SIGNALS.physicalViolence)) return { category: "physical_violence", priority: 86 };
   if (includesAny(currentText, SIGNALS.cyberbullying)) return { category: "cyberbullying", priority: 82 };
+  if (includesAny(currentText, SIGNALS.threatsIntimidation)) return { category: "threats_intimidation", priority: 84 };
   if (includesAny(currentText, SIGNALS.discrimination)) return { category: "discrimination", priority: 80 };
+  if (includesAny(currentText, SIGNALS.rumorsGossip)) return { category: "rumors_gossip", priority: 78 };
   if (includesAny(currentText, SIGNALS.socialExclusion)) return { category: "social_exclusion", priority: 76 };
   if (includesAny(currentText, SIGNALS.nicknamesHumiliation)) return { category: "nicknames_humiliation", priority: 75 };
+  if (includesAny(currentText, SIGNALS.peerConflictFriendship)) return { category: "peerConflictFriendship", priority: 72 };
   if (includesAny(currentText, SIGNALS.bullyingGeneral)) return { category: "bullying_general", priority: 74 };
   if (includesAny(currentText, SIGNALS.lonelinessEmotional)) return { category: "loneliness_emotional", priority: 70 };
   if (includesAny(currentText, SIGNALS.howToAskHelp)) return { category: "how_to_ask_help", priority: 68 };
 
-  // Si no encaja en nada, responde genéricamente
   return { category: "general_orientation", priority: 10 };
 }
 
 // -----------------------------------------------------------------------------
-// MOTOR DE SELECCIÓN ANTI-REPETICIÓN
+// MOTOR ANTI-REPETICIÓN BASADO EN SESIONES Y SALTOS
 // -----------------------------------------------------------------------------
-let responseCounter = 0;
-const RECENT_VARIANTS_BY_SLOT = new Map();
+const RECENT_VARIANTS_BY_SESSION = new Map();
 
 function hashText(value = "") {
   let hash = 2166136261;
@@ -196,166 +219,214 @@ function hashText(value = "") {
   return hash >>> 0;
 }
 
-function pickVariant(options = [], seed = "", salt = "", previousAssistantTexts = []) {
+function pickVariant(options = [], sessionId = "default", slotName = "") {
   if (!options || options.length === 0) return "";
-  const recentForSlot = RECENT_VARIANTS_BY_SLOT.get(salt) || [];
-  const normalizedOptions = options.map(normalizeRaw);
   
+  const memoryKey = `${sessionId}_${slotName}`;
+  const recentUsed = RECENT_VARIANTS_BY_SESSION.get(memoryKey) || [];
+  
+  // Buscar opciones no usadas recientemente
   const availableIndices = [];
   for (let i = 0; i < options.length; i++) {
-    if (!recentForSlot.includes(normalizedOptions[i])) availableIndices.push(i);
+    if (!recentUsed.includes(i)) availableIndices.push(i);
   }
 
-  let selectedIndex = availableIndices.length > 0 
-    ? availableIndices[hashText(`${seed}|${salt}|${responseCounter}`) % availableIndices.length]
-    : Math.floor(Math.random() * options.length); // Fallback si todas se usaron
+  // Si todas se usaron, limpiar memoria para esta ranura
+  if (availableIndices.length === 0) {
+    recentUsed.length = 0; 
+    for (let i = 0; i < options.length; i++) availableIndices.push(i);
+  }
 
-  const selectedNormalized = normalizedOptions[selectedIndex];
-  recentForSlot.push(selectedNormalized);
-  if (recentForSlot.length > Math.max(1, options.length - 2)) recentForSlot.shift();
-  RECENT_VARIANTS_BY_SLOT.set(salt, recentForSlot);
+  // Seleccionar aleatoriamente entre las disponibles
+  const randomIndex = availableIndices[Math.floor(Math.random() * availableIndices.length)];
+  
+  recentUsed.push(randomIndex);
+  // Mantener solo las últimas N usadas (N = total de opciones - 2, para siempre tener variedad)
+  const maxHistory = Math.max(1, options.length - 2);
+  if (recentUsed.length > maxHistory) recentUsed.shift();
+  
+  RECENT_VARIANTS_BY_SESSION.set(memoryKey, recentUsed);
 
-  return options[selectedIndex];
+  // Evitar desbordamiento de memoria en el servidor
+  if (RECENT_VARIANTS_BY_SESSION.size > 5000) {
+    const oldestKey = RECENT_VARIANTS_BY_SESSION.keys().next().value;
+    RECENT_VARIANTS_BY_SESSION.delete(oldestKey);
+  }
+
+  return options[randomIndex];
 }
 
 // -----------------------------------------------------------------------------
-// BANCOS MODULARES DE RESPUESTAS
+// BANCOS DE RESPUESTAS (AMPLIADOS Y VARIADOS)
 // -----------------------------------------------------------------------------
 const RESPONSE_BANKS = {
-  // CASO A MEDIDA: PROFESOR DESAPRUEBA + COMPAÑEROS MOLESTAN
   mixed_academic_peer_bullying: {
     openings: [
-      "Siento mucho que estés enfrentando dos situaciones tan difíciles al mismo tiempo: sentir injusticia con tus notas y además tener que soportar las burlas de tus compañeros. Debe ser muy frustrante y agotador ir al colegio así.",
-      "Comprendo perfectamente tu preocupación. Es muy injusto que un profesor se ensañe contigo en un curso y que, encima de eso, tus compañeros aprovechen la situación para molestarte."
+      "Siento mucho que estés enfrentando dos situaciones tan difíciles al mismo tiempo: sentir injusticia con tus notas y además tener que soportar las burlas de tus compañeros. Debe ser muy frustrante.",
+      "Comprendo perfectamente tu preocupación. Es muy injusto que un profesor se ensañe contigo en un curso y que, encima de eso, tus compañeros aprovechen para molestarte.",
+      "Lamento mucho que tengas que lidiar con el trato injusto de tu maestro y, al mismo tiempo, con el acoso de tu clase. Nadie debería ir a estudiar bajo tanta presión."
     ],
     validations: [
-      "Quiero que sepas que ambas cosas están mal. El deber de un profesor es apoyarte a mejorar, no desaprobarte por capricho o tenerte bronca; y por otro lado, tus compañeros no tienen ningún derecho a humillarte por tus calificaciones. Tú mereces respeto de ambos lados.",
-      "Tus notas no definen tu inteligencia ni tu valor como persona, y nadie tiene permiso de usarlas para hacerte bullying. Además, como estudiante tienes derecho a que tus evaluaciones sean justas y transparentes."
+      "Ambas cosas están mal. El deber de un profesor es apoyarte, no desaprobarte por capricho; y tus compañeros no tienen derecho a humillarte por tus calificaciones.",
+      "Tus notas no definen tu inteligencia, y nadie tiene permiso de usarlas para hacerte bullying. Como estudiante tienes derecho a que tus evaluaciones sean justas y a ser respetado.",
+      "Un mal momento académico no le da derecho a ningún alumno a burlarse, ni a ningún profesor a humillarte. Tu dignidad está por encima de una nota."
     ],
     actions: [
-      "Como son dos problemas serios, necesitamos abordarlos juntos y con ayuda adulta: Cuéntaselo hoy mismo a tu mamá, papá o apoderado. Ellos deben solicitar una cita urgente en la Dirección o con el coordinador académico para exigir una revisión justa de tus exámenes o tareas con ese profesor, y en esa misma reunión, reportar el acoso de tus compañeros para que el colegio detenga las burlas de inmediato.",
-      "No intentes enfrentar al profesor ni a tus compañeros por tu cuenta. Habla con tu familia y pídeles que se acerquen al colegio. El reglamento escolar les permite pedir la revisión de tus notas con otra autoridad académica y, al mismo tiempo, el área de Convivencia Escolar debe intervenir en tu salón para frenar a quienes te fastidian."
+      "Cuéntaselo hoy mismo a tu familia. Ellos deben solicitar una cita urgente en Dirección para exigir una revisión justa de tus exámenes con otra autoridad, y en esa misma reunión, reportar el acoso de tus compañeros.",
+      "Habla con tus padres para que se acerquen al colegio. El reglamento escolar les permite pedir la revisión de tus notas con un coordinador, y el área de Convivencia debe intervenir en tu salón para frenar las burlas.",
+      "Es importante que tus padres intervengan. Necesitan hablar con el psicólogo del colegio y el director para frenar el acoso grupal y auditar el trato de ese profesor hacia ti."
     ],
     questions: [
-      "¿Ya has intentado hablar con tus papás sobre lo que hace este profesor con tus notas y cómo te tratan en el salón?",
-      "¿Este profesor hace comentarios en voz alta sobre tus notas frente a tus compañeros, dándoles motivo para que se burlen?"
+      "¿Ya has intentado hablar con tus papás sobre lo que hace este profesor y cómo te tratan en el salón?",
+      "¿Este profesor hace comentarios sobre tus notas frente a tus compañeros, dándoles motivo para que se burlen?",
+      "¿Hay algún otro profesor de confianza en el colegio que haya notado esta situación?"
     ]
   },
 
-  sexual_violence_protocol: {
-    openings: ["Lo que me estás contando es sumamente grave. Quiero decirte con total claridad que nada de lo ocurrido es tu culpa: nadie tiene derecho a tocar tu cuerpo sin tu consentimiento."],
-    actions: ["Si sufriste una agresión física reciente, es fundamental que recibas atención médica urgente. Aléjate hacia un lugar seguro, busca a un adulto protector y pide auxilio."],
-    questions: ["No necesitas contarme detalles íntimos. Si te cuesta encontrar las palabras frente a un adulto seguro, muéstrale este mensaje. ¿Estás en un lugar seguro ahora mismo?"]
+  immediate_danger: {
+    openings: [
+      "Tu seguridad física en este momento es la prioridad absoluta. Si sientes que estás en peligro ahora mismo, no esperes a resolverlo por chat.",
+      "Te leo y lo más importante ahora es que te pongas a salvo. Nadie tiene derecho a golpearte, encerrarte ni amenazarte.",
+      "Lo urgente ahora no es explicar todo, sino conseguir que estés acompañado y fuera del peligro. Tu seguridad va primero.",
+      "Esta es una situación de urgencia y tu protección va primero que cualquier otra cosa. No intentes enfrentar a quien te amenaza."
+    ],
+    actions: [
+      "Aléjate de inmediato hacia un lugar iluminado o donde haya otras personas (la dirección, casa de un vecino, una tienda) y pide ayuda en voz alta a un adulto.",
+      "No te quedes a solas: busca enseguida a un adulto protector cercano —un docente, familiar seguro, o policía— y dile: «Estoy en peligro y necesito protección».",
+      "Ve hacia un lugar con personal responsable y explica claramente que no te sientes seguro. Llama a la central de emergencias si el agresor está cerca.",
+      "Prioriza salir de la zona de riesgo sin confrontar a la persona agresora. Acércate a adultos que puedan resguardarte físicamente y contacta a emergencias."
+    ],
+    questions: [
+      "¿Estás en un lugar seguro y acompañado de otras personas ahora mismo?",
+      "¿Hay algún adulto cerca de ti al que puedas acercarte a pedir ayuda de inmediato?",
+      "Por favor dime, ¿lograste salir del lugar donde corres peligro?"
+    ]
   },
 
-  self_harm_crisis: {
-    openings: ["Siento muchísimo que estés sintiendo un dolor tan grande. Quiero que sepas que tu vida tiene un valor inmenso y no estás solo."],
-    actions: ["Por favor, aléjate de cualquier objeto con el que puedas lastimarte, sal a un espacio donde haya otras personas y busca ahora mismo a un adulto de confianza. Necesitas compañía en este momento."],
-    questions: ["¿Hay algún familiar, profesor o persona adulta cerca de ti a quien puedas decirle 'me siento muy mal y necesito que te quedes conmigo'?"]
+  family_violence: {
+    openings: [
+      "Siento mucho que estés viviendo agresiones o miedo dentro de tu propia casa. El hogar debería ser tu refugio.",
+      "Gracias por animarte a contar algo tan difícil; lo que pasa en tu familia merece atención y cuidado.",
+      "Lamento profundamente que las personas adultas de tu hogar te estén tratando de esa manera.",
+      "Siento que estés enfrentando maltrato en tu entorno familiar. Tienes derecho a pedir ayuda fuera de casa."
+    ],
+    validations: [
+      "Ningún golpe, amenaza ni humillación está justificado como forma de crianza. Tú no tienes la culpa.",
+      "Que sean tus padres o familiares no les da derecho a lastimarte ni física ni psicológicamente.",
+      "Pedir ayuda externa no significa que estés traicionando a tu familia. Significa que estás buscando seguridad y protección.",
+      "Mereces crecer en un ambiente libre de violencia. Tus derechos te protegen incluso dentro de tu hogar."
+    ],
+    actions: [
+      "Busca apoyo en un adulto seguro fuera de ese conflicto: habla hoy con tu tutora, el psicólogo del colegio, o un familiar externo que sí te proteja.",
+      "Si hoy tienes miedo de regresar a tu casa, avísale antes de la hora de salida a tu tutor o director para que activen el protocolo de protección infantil.",
+      "No intentes enfrentar físicamente a un adulto enojado. Si empieza una agresión, resguárdate y pide ayuda a la línea 100 o a un vecino.",
+      "Puedes contarle al orientador de tu escuela diciendo: «En mi casa me están lastimando, tengo miedo y necesito ayuda institucional»."
+    ],
+    questions: [
+      "¿En este momento estás en el colegio o en un lugar donde te sientes a salvo?",
+      "¿Hay algún familiar fuera de tu casa o profesor de confianza a quien puedas contarle esto antes de regresar?",
+      "¿Te gustaría que te ayude a preparar las palabras para decírselo al psicólogo de tu colegio?"
+    ]
   },
 
   bullying_general: {
     openings: [
-      "Siento mucho que estés pasando por esta situación de acoso constante.",
-      "Gracias por confiar en mí; es agotador que alguien no deje de fastidiarte."
+      "Siento mucho que estés pasando por esta situación de acoso y molestia constante en tu colegio.",
+      "Gracias por confiar en mí; es agotador y muy doloroso que alguien no deje de fastidiarte.",
+      "Te escucho con atención. Nadie tiene por qué ir a estudiar sintiendo que sus compañeros lo tratan mal.",
+      "No tienes que acostumbrarte a que te hagan sentir mal. Vamos a pensar en pasos seguros para frenar esto."
     ],
     validations: [
-      "Nada de lo que haces justifica que te molesten; la responsabilidad es de quien agrede, nunca tuya.",
-      "Aguantar en silencio no hace que el bullying desaparezca; pedir ayuda a los adultos es un acto de valentía."
+      "Nada de lo que haces justifica que otra persona decida molestarte; la responsabilidad es de quien agrede, nunca tuya.",
+      "Aguantar en silencio no hace que el bullying desaparezca. Pedir ayuda a los adultos es un acto de valentía y autocuidado.",
+      "Mereces estudiar en un espacio donde puedas participar sin miedo a las burlas o intimidaciones.",
+      "Tus emociones son válidas: sentir rabia, cansancio o tristeza ante el acoso escolar es completamente normal."
     ],
     actions: [
-      "Habla hoy mismo con un adulto de confianza (tu mamá, papá, o tutor) y cuéntale quién te molesta, qué hace exactamente y con qué frecuencia ocurre.",
-      "Evita quedarte a solas en los lugares donde suelen molestarte. Mantente cerca de compañeros que te traten bien o de los docentes."
+      "Habla hoy mismo con un adulto de confianza (tu mamá, papá, o tutor) y cuéntale quién te molesta, qué hace exactamente y con qué frecuencia.",
+      "Evita quedarte a solas en los lugares apartados. Mantente cerca de compañeros que te traten bien o de los docentes durante los recreos.",
+      "Pide que el colegio acuerde medidas concretas para evitar nuevos episodios y que te indiquen a qué autoridad acudir si vuelve a ocurrir.",
+      "Anota en un cuaderno qué días ha ocurrido y quiénes lo vieron, para que tu familia tenga datos claros al pedir la intervención del director."
     ],
     questions: [
       "¿Qué tipo de cosas hacen exactamente para molestarte (te insultan, te esconden cosas, te empujan)?",
-      "¿Hay algún profesor en tu colegio que te caiga bien y a quien podrías contarle esto?"
+      "¿Desde hace cuánto tiempo viene ocurriendo esto y en qué momentos del día pasa más?",
+      "¿Hay algún profesor en tu colegio con el que sientas la confianza de hablar mañana mismo?"
     ]
-  },
-
-  nicknames_humiliation: {
-    openings: ["Siento mucho que te estén poniendo apodos ofensivos. Escuchar eso constantemente cansa y lastima."],
-    validations: ["Una broma solo es broma cuando todos se divierten; desde el momento en que a ti te incomoda, es una agresión verbal."],
-    actions: ["No respondas con otro apodo, informa de inmediato a tu tutor para que aplique las normas de convivencia del salón."],
-    questions: ["¿Te dicen estos apodos delante de los profesores o esperan a que no haya adultos cerca?"]
-  },
-
-  social_exclusion: {
-    openings: ["Siento mucho que te estén dejando de lado; que te excluyan o te hagan la ley del hielo duele de verdad."],
-    validations: ["Que un grupo decida excluirte no significa que tengas un defecto. Mereces estar en un salón donde te incluyan con respeto."],
-    actions: ["Coméntale a tu tutor o al psicólogo escolar que te están aislando intencionalmente para que armen los equipos de trabajo y fomenten la integración."],
-    questions: ["¿Hay algún compañero en tu clase, que sea más tranquilo, con el que sí hayas cruzado palabras alguna vez?"]
   },
 
   general_orientation: {
     openings: [
-      "Gracias por escribirle a Lumy. Estoy aquí para escucharte con respeto y orientarte.",
-      "Te leo con calma. Este es un espacio seguro pensado para acompañarte paso a paso."
+      "Gracias por escribirle a Lumy. Estoy aquí para escucharte con respeto y sin juzgarte.",
+      "Te leo con calma. Este es un espacio seguro pensado para acompañarte y darte orientación práctica.",
+      "Aquí estoy para apoyarte. Podemos conversar con tranquilidad sobre cualquier situación que te preocupe.",
+      "Me interesa entender bien lo que estás viviendo. Puedes hablar con palabras sencillas, no hace falta que ordenes todo perfecto."
     ],
     validations: [
-      "Cualquier situación que te quite tranquilidad en el colegio o en tu casa merece ser escuchada con seriedad.",
-      "Pedir orientación cuando algo te incomoda es una decisión muy madura y valiosa."
+      "Cualquier situación que te quite tranquilidad merece ser escuchada con seriedad.",
+      "Pedir orientación cuando algo te incomoda es una decisión muy madura y valiosa.",
+      "No necesitas compartir datos que te identifiquen, tu privacidad está asegurada aquí.",
+      "No tienes que resolver un problema difícil de golpe; podemos ir viendo opciones paso a paso."
     ],
     actions: [
-      "Puedo orientarte sobre temas de bullying, exclusión, problemas con amigos o docentes, o cómo ayudar a alguien más.",
-      "No necesitas resolver todo de golpe, podemos ordenar juntos lo que está pasando para buscar la mejor solución."
+      "Puedo orientarte sobre temas de bullying, problemas en redes sociales, conflictos con docentes, o situaciones difíciles en casa.",
+      "Si me cuentas un poco más sobre lo que pasó recientemente, podré darte pasos mucho más específicos para tu caso.",
+      "Puedo ayudarte a preparar un mensaje para un familiar o un tutor si te resulta difícil empezar la conversación en persona.",
+      "Si prefieres, dime directamente qué tipo de consejo buscas: para actuar tú, o para saber a quién acudir."
     ],
     questions: [
-      "Cuéntame con un poco más de detalle: ¿qué ocurrió recientemente y cómo te hizo sentir?",
-      "¿Esto que me cuentas está pasando en tu colegio, en redes sociales o en tu casa?"
+      "¿Me cuentas un poquito más sobre qué es lo que más te preocupa en este momento?",
+      "¿Esto que me cuentas está pasando en tu colegio, en redes sociales o en tu casa?",
+      "¿Te ha pasado a ti directamente o estás buscando la forma de ayudar a un amigo?"
     ]
-  },
-
-  gratitude_closing: {
-    openings: ["¡De nada! Me alegra mucho haberte podido orientar."],
-    validations: ["Recuerda que eres una persona muy valiosa y valiente por buscar ayuda."],
-    actions: ["Aquí estaré siempre que necesites ordenar tus ideas o necesites un consejo."],
-    questions: ["¿Hay alguna otra cosa en la que pueda ayudarte hoy, o prefieres dejarlo hasta aquí?"]
-  },
-
-  greeting: {
-    openings: ["¡Hola! Qué bueno saludarte. Soy Lumy, tu asistente de orientación escolar."],
-    validations: ["Este es un espacio seguro y confidencial para ti."],
-    actions: ["Estoy aquí para escucharte si tienes algún problema en el colegio, con compañeros, o en casa."],
-    questions: ["¿Cómo te ha ido hoy? ¿Hay algo que te esté preocupando y de lo que quieras hablar?"]
   }
 };
 
 // -----------------------------------------------------------------------------
-// ENDPOINT PRINCIPAL (API CHAT)
+// ENDPOINT PRINCIPAL (/api/chat)
 // -----------------------------------------------------------------------------
 app.post("/api/chat", (req, res) => {
   try {
-    const { messages, sessionId = "anonymous" } = req.body;
+    const { messages, sessionId = "default_user_session" } = req.body;
     
     if (!Array.isArray(messages) || messages.length === 0) {
-      return res.status(400).json({ error: "El formato de mensajes es inválido o está vacío." });
+      return res.status(400).json({ error: "El formato de mensajes es inválido." });
     }
 
     const ctx = analyzeContext(messages);
     const intent = classifyIntent(ctx);
+    
+    // Fallback dinámico si la categoría no tiene un banco específico programado aún
     const bank = RESPONSE_BANKS[intent.category] || RESPONSE_BANKS.general_orientation;
     
     let replyParts = [];
 
-    // Ensamblaje modular para respuestas comunes
-    if (intent.category === "sexual_violence_protocol" || intent.category === "self_harm_crisis") {
-      // Prioridad a instrucciones directas sin tanta conversación en casos críticos
-      if (bank.openings) replyParts.push(pickVariant(bank.openings, ctx.currentText, intent.category + "_open", ctx.assistantMessages));
-      if (bank.actions) replyParts.push(pickVariant(bank.actions, ctx.currentText, intent.category + "_act", ctx.assistantMessages));
-      if (bank.questions) replyParts.push(pickVariant(bank.questions, ctx.currentText, intent.category + "_q", ctx.assistantMessages));
+    // Protocolos críticos urgentes (No usan validaciones largas, van directo a la acción)
+    if (intent.category === "sexual_violence_protocol" || intent.category === "self_harm_crisis" || intent.category === "immediate_danger") {
+      if (bank.openings) replyParts.push(pickVariant(bank.openings, sessionId, intent.category + "_open"));
+      if (bank.actions) replyParts.push(pickVariant(bank.actions, sessionId, intent.category + "_act"));
+      if (bank.questions) replyParts.push(pickVariant(bank.questions, sessionId, intent.category + "_q"));
+      
+      // Agregar recurso oficial
+      if (intent.category === "immediate_danger") replyParts.push(OFFICIAL_RESOURCES.emergencyPeru);
+      if (intent.category === "sexual_violence_protocol") replyParts.push(OFFICIAL_RESOURCES.sexualViolencePeru);
     } else {
-      // Flujo de conversación estable (Empatía -> Validación -> Acción -> Pregunta)
-      if (bank.openings) replyParts.push(pickVariant(bank.openings, ctx.currentText, intent.category + "_open", ctx.assistantMessages));
-      if (bank.validations) replyParts.push(pickVariant(bank.validations, ctx.currentText, intent.category + "_val", ctx.assistantMessages));
-      if (bank.actions) replyParts.push(pickVariant(bank.actions, ctx.currentText, intent.category + "_act", ctx.assistantMessages));
-      if (bank.questions) replyParts.push(pickVariant(bank.questions, ctx.currentText, intent.category + "_q", ctx.assistantMessages));
+      // Flujo de conversación estándar (Empatía -> Validación -> Acción -> Pregunta)
+      if (bank.openings) replyParts.push(pickVariant(bank.openings, sessionId, intent.category + "_open"));
+      if (bank.validations) replyParts.push(pickVariant(bank.validations, sessionId, intent.category + "_val"));
+      if (bank.actions) replyParts.push(pickVariant(bank.actions, sessionId, intent.category + "_act"));
+      
+      // La pregunta al final mantiene la conversación viva
+      if (bank.questions) replyParts.push(pickVariant(bank.questions, sessionId, intent.category + "_q"));
     }
 
-    const finalReply = replyParts.filter(Boolean).join(" ");
-    responseCounter++;
-
-    res.json({ reply: finalReply, intent: intent.category });
+    const finalReply = replyParts.filter(Boolean).join("\n\n");
+    
+    res.json({ 
+      reply: finalReply, 
+      debug_intent: intent.category,
+      debug_location: ctx.location
+    });
 
   } catch (error) {
     console.error("Error procesando el mensaje:", error);
@@ -365,5 +436,5 @@ app.post("/api/chat", (req, res) => {
 
 // Iniciar el servidor
 app.listen(port, () => {
-  console.log(`LUMY v2.1 (Orientación Escolar) funcionando correctamente en el puerto ${port}`);
+  console.log(`LUMY v2.5 funcionando en el puerto ${port}`);
 });

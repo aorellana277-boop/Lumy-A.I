@@ -42,12 +42,12 @@ app.use(
 app.use(express.static("public"));
 
 // =============================================================================
-// LUMY v2.5 — MOTOR CONVERSACIONAL CON MEMORIA CONTEXTUAL Y BANCO EXPANDIDO
+// LUMY v2.6 — MOTOR CONVERSACIONAL CON MEMORIA CONTEXTUAL Y BANCO EXPANDIDO
 // =============================================================================
 
 const OFFICIAL_RESOURCES = {
   emergencyPeru: "Si estás en peligro inmediato, comunícate gratis con la Policía Nacional al 105, SAMU al 106, Bomberos al 116 o la Línea 100.",
-  sexualViolencePeru: "Recibe orientación y protección gratuita las 24 horas en la Línea 100, Chat 100 o un Centro Emergencia Mujer (CEM).",
+  sexualViolencePeru: "Recibe orientación y protección gratuita las 24 horas en la Línea 100 (llamando al 100 desde cualquier teléfono), en el Chat 100 o acudiendo al establecimiento de salud (MINSA) más cercano para atención médica de urgencia. También puedes llamar a la Línea 1810.",
   familyViolencePeru: "Pide ayuda gratuita y confidencial llamando a la Línea 100 o acudiendo a la DEMUNA de tu municipalidad.",
   schoolBullyingPeru: "Reporta casos de violencia escolar de forma confidencial en SíseVe (siseve.minedu.gob.pe), llamando al 0800-76-888 o por WhatsApp al 991 410 000.",
   mentalHealthPeru: "Llama gratis las 24 horas a la Línea 113, opción 5 (Salud Mental) del MINSA para recibir apoyo emocional.",
@@ -68,7 +68,8 @@ const COLLOQUIAL_REPLACEMENTS = [
   [/\bjode\b/g, "molesta"], [/\bchapa\b/g, "apodo"], [/\bamenazo\b/g, "amenazar"],
   [/\biolaron\b/g, "violaron"], [/\babusaron\b/g, "abuso sexual"], [/\bago\b/g, "hago"],
   [/\bayudame\b/g, "ayuda"], [/\bsuicidarme\b/g, "quitarme la vida"], [/\bmatarme\b/g, "quitarme la vida"],
-  [/\bjala\b/g, "desaprueba"], [/\bjalando\b/g, "desaprobando"]
+  [/\bjala\b/g, "desaprueba"], [/\bjalando\b/g, "desaprobando"], [/\btrasero\b/g, "ano"], [/\bculo\b/g, "ano"],
+  [/\bviolado\b/g, "violaron"]
 ];
 
 function normalizeRaw(value = "") {
@@ -103,10 +104,15 @@ function includesAny(normalizedText, terms = []) {
 }
 
 // -----------------------------------------------------------------------------
-// DICCIONARIOS DE SEÑALES COMPLETOS (Evita que el bot no entienda el peligro)
+// DICCIONARIOS DE SEÑALES COMPLETOS (Ampliados para violencia sexual grave externa/interna)
 // -----------------------------------------------------------------------------
 const SIGNALS = {
-  sexualAssaultUrgent: ["me violaron", "abusaron de mi", "abuso sexual", "me tocaron sin mi consentimiento", "me toco sin permiso", "tocamientos indebidos", "me manoseo", "me obligo a hacer algo sexual", "me forzo sexualmente", "me beso a la fuerza"],
+  sexualAssaultUrgent: [
+    "me violaron", "me han violado", "abusaron de mi", "abuso sexual", "me tocaron sin mi consentimiento", "me toco sin permiso", 
+    "tocamientos indebidos", "me manoseo", "me obligo a hacer algo sexual", "me forzo sexualmente", "me beso a la fuerza",
+    "me han herido sexualmente", "me metieron un palo", "me metieron algo", "en el ano", "por el ano", "zona intima", "partes intimas",
+    "me lastimaron en una zona intima", "sangrado intimo", "me penetraron", "me violo un desconocido", "abuso en la calle", "agresion sexual"
+  ],
   sexualGroomingCoercion: ["pide fotografias intimas", "me pide fotos desnuda", "me presiona para enviar fotos", "amenaza con publicar mis fotos", "pack sin permiso"],
   selfHarmCrisis: ["quiero quitarme la vida", "pienso en suicidarme", "me quiero morir", "ya no quiero vivir", "quiero acabar con mi vida", "me corto", "autolesion", "voy a lastimarme", "no puedo seguir con mi vida"],
   immediateDanger: ["no me siento a salvo", "no estoy a salvo", "estoy en peligro", "peligro inmediato", "me quieren hacer daño ahora", "me estan golpeando", "estoy encerrado", "me esperan afuera para pegarme", "tiene un cuchillo", "ayuda urgente", "necesito ayuda urgente"],
@@ -127,7 +133,7 @@ const SIGNALS = {
 };
 
 // -----------------------------------------------------------------------------
-// ANÁLISIS DE CONTEXTO (Historial y Respuestas Cortas)
+// ANÁLISIS DE CONTEXTO (Historial, Respuestas Cortas y Localización ampliada)
 // -----------------------------------------------------------------------------
 function analyzeContext(messages = []) {
   const userMessages = messages.filter(m => m.role === "user").map(m => m.content);
@@ -143,12 +149,13 @@ function analyzeContext(messages = []) {
   if (includesAny(currentText, ["internet", "redes", "whatsapp", "instagram", "tiktok", "facebook", "chat"])) location = "online";
   else if (includesAny(currentText, ["casa", "hogar", "familia", "padres", "papa", "mama", "cuarto", "aqui en mi casa"])) location = "home";
   else if (includesAny(currentText, ["colegio", "escuela", "clase", "salon", "recreo", "salida"])) location = "school";
+  else if (includesAny(currentText, ["calle", "parque", "afuera", "bus", "camino", "desconocido"])) location = "street";
 
   return { currentText, previousText, lastBotMessage, wordCount, location, userMessages };
 }
 
 // -----------------------------------------------------------------------------
-// CLASIFICADOR DE INTENCIONES (Ahora entiende respuestas de 1 sola palabra)
+// CLASIFICADOR DE INTENCIONES (Con detección de violencia externa y respuestas directas)
 // -----------------------------------------------------------------------------
 function classifyIntent(ctx) {
   const { currentText, previousText, lastBotMessage, wordCount, location } = ctx;
@@ -162,27 +169,35 @@ function classifyIntent(ctx) {
     return { category: "mixed_academic_peer_bullying", priority: 105 };
   }
 
-  // 2. PROTOCOLOS CRÍTICOS (La frase "no me siento a salvo" entra aquí ahora)
-  if (includesAny(currentText, SIGNALS.sexualAssaultUrgent)) return { category: "sexual_violence_protocol", priority: 100 };
+  // 2. PROTOCOLOS CRÍTICOS
+  if (includesAny(currentText, SIGNALS.sexualAssaultUrgent)) {
+      // Sub-clasificación: ¿Es violencia con daño físico / externa o abuso general?
+      if (includesAny(currentText, ["metieron un palo", "herido", "sangrado", "lastimaron", "desconocido", "calle", "ano", "objeto"])) {
+           return { category: "sexual_violence_physical_damage", priority: 101 };
+      }
+      return { category: "sexual_violence_protocol", priority: 100 };
+  }
+  
   if (!explicitlyDeniesSelfHarm && includesAny(currentText, SIGNALS.selfHarmCrisis)) return { category: "self_harm_crisis", priority: 99 };
   if (includesAny(currentText, SIGNALS.immediateDanger)) return { category: "immediate_danger", priority: 98 };
 
   // 3. RESPUESTAS CORTAS CONTEXTUALES (Evita el bucle repetitivo)
-  // Si el bot preguntó "¿es en tu colegio o en casa?" y el usuario dice "casa"
   if (wordCount <= 6) {
     if (location === "home" || includesAny(currentText, ["en mi casa", "con mis papas"])) {
-      // Si antes se habló de peligro o maltrato, hereda la intención. Si no, asume violencia familiar.
-      if (includesAny(previousText, SIGNALS.immediateDanger)) return { category: "immediate_danger", priority: 98 };
+      if (includesAny(previousText, SIGNALS.sexualAssaultUrgent) || includesAny(previousText, SIGNALS.immediateDanger)) return { category: "immediate_danger", priority: 98 };
       return { category: "family_violence", priority: 90 };
     }
     if (location === "school" || includesAny(currentText, ["en el colegio", "en el salon", "con mis compañeros"])) {
       if (includesAny(previousText, SIGNALS.immediateDanger)) return { category: "immediate_danger", priority: 98 };
       return { category: "bullying_general", priority: 80 };
     }
+    if (location === "street" || includesAny(currentText, ["en la calle", "afuera", "desconocido"])) {
+       if (includesAny(previousText, SIGNALS.sexualAssaultUrgent)) return { category: "sexual_violence_physical_damage", priority: 101 };
+       return { category: "immediate_danger", priority: 98 };
+    }
     if (location === "online" || includesAny(currentText, ["en internet", "redes", "whatsapp"])) {
       return { category: "cyberbullying", priority: 82 };
     }
-    // Saludos y despedidas
     if (includesAny(currentText, ["gracias", "muchas gracias", "te lo agradezco"])) return { category: "gratitude_closing", priority: 20 };
     if (/^(?:hola|buenas|que tal)\b/.test(currentText)) return { category: "greeting", priority: 15 };
   }
@@ -247,7 +262,6 @@ function pickVariant(options = [], sessionId = "default", slotName = "") {
   
   RECENT_VARIANTS_BY_SESSION.set(memoryKey, recentUsed);
 
-  // Evitar desbordamiento de memoria en el servidor
   if (RECENT_VARIANTS_BY_SESSION.size > 5000) {
     const oldestKey = RECENT_VARIANTS_BY_SESSION.keys().next().value;
     RECENT_VARIANTS_BY_SESSION.delete(oldestKey);
@@ -260,6 +274,43 @@ function pickVariant(options = [], sessionId = "default", slotName = "") {
 // BANCOS DE RESPUESTAS (AMPLIADOS Y VARIADOS)
 // -----------------------------------------------------------------------------
 const RESPONSE_BANKS = {
+  // Protocolo específico para violencia sexual con daño físico o situaciones externas
+  sexual_violence_physical_damage: {
+    openings: [
+      "Lo que me estás contando es de extrema gravedad e importancia. Entiendo que esta situación es dolorosa y muy alarmante. Quiero que sepas que esto no es culpa tuya, bajo ninguna circunstancia.",
+      "Lamento profundamente que te hayan hecho un daño tan grave. Estás relatando una agresión física y sexual muy seria. Te creo, te escucho, y quiero ayudarte a conseguir atención humana inmediata.",
+      "Esto que describes es un delito gravísimo. La persona que te hizo daño es la única responsable. Nadie tiene derecho a lastimarte de esta forma. Estás siendo muy valiente al contarlo."
+    ],
+    actions: [
+      "Debido a que hay un daño físico, es absolutamente urgente y necesario que recibas atención médica ahora mismo. Por favor, ve inmediatamente al hospital, posta o centro de salud más cercano. Ellos saben cómo atender estas emergencias con respeto y cuidado.",
+      "Tu salud e integridad física están en riesgo. Necesitas que un médico evalúe tu situación y cure cualquier herida. No intentes tratarte a solas. Busca a la persona adulta de mayor confianza que tengas cerca (familiar, vecino o profesor) y dile que necesitas ir a emergencias inmediatamente.",
+      "No esperes. La atención médica temprana es vital para tu salud física. Si te encuentras a solas o no tienes un adulto cerca que te ayude, llama ahora mismo a los bomberos (116) o al SAMU (106) para que te asistan de forma confidencial y gratuita."
+    ],
+    questions: [
+      "Por favor, no es necesario que me des más detalles. ¿Puedes avisarle ahora a un adulto y dirigirte a un centro médico?",
+      "Tu salud es prioridad. ¿Te encuentras en este momento acompañado de alguien de confianza que te pueda llevar a un centro de salud?",
+      "No te quedes con este dolor en silencio. ¿Tienes acceso rápido para llamar a urgencias desde donde estás?"
+    ]
+  },
+
+  sexual_violence_protocol: {
+    openings: [
+      "Lo que me cuentas es sumamente grave. Quiero que tengas la seguridad de que nada de lo ocurrido es tu culpa, independientemente de lo que te hayan dicho.",
+      "Gracias por tener la valentía de expresar algo tan delicado. Lo que describes es una agresión grave y jamás es responsabilidad de quien la sufre.",
+      "Siento profundamente que hayas pasado por esto. Nadie, bajo ninguna circunstancia, tiene permiso para lastimarte o forzarte; tú no tienes la culpa."
+    ],
+    actions: [
+      "Tu bienestar físico y emocional es la prioridad absoluta. Busca de inmediato a un adulto de tu entera confianza que te pueda proteger, como tu mamá, papá, otro familiar o el psicólogo de tu colegio. Si hay dolor físico, necesitas ir a un centro de salud.",
+      "No guardes silencio sobre esto. Acude hoy mismo a una persona adulta segura (un familiar, docente o vecina) que pueda ayudarte y, si es necesario, acompañarte a un hospital o posta médica.",
+      "Aléjate de la persona que te agredió. Busca compañía de inmediato. No tienes que explicar todos los detalles al pedir ayuda, puedes decirle a un adulto: 'Alguien me lastimó y necesito que me cuides y me protejas'."
+    ],
+    questions: [
+      "No necesitas compartir detalles íntimos aquí. Para estar a salvo, ¿hay algún adulto de confianza con quien puedas ir a hablar en este mismo momento?",
+      "¿Te encuentras lejos y a salvo de la persona que te agredió?",
+      "¿Deseas que te ayude con una frase corta para mostrarle a un familiar y así pedir ayuda sin tener que explicarlo en voz alta?"
+    ]
+  },
+
   mixed_academic_peer_bullying: {
     openings: [
       "Siento mucho que estés enfrentando dos situaciones tan difíciles al mismo tiempo: sentir injusticia con tus notas y además tener que soportar las burlas de tus compañeros. Debe ser muy frustrante.",
@@ -354,6 +405,27 @@ const RESPONSE_BANKS = {
       "¿Hay algún profesor en tu colegio con el que sientas la confianza de hablar mañana mismo?"
     ]
   },
+  
+  self_harm_crisis: {
+    openings: [
+      "Lamento de corazón que el dolor sea tan fuerte ahora mismo. Agradezco que hayas escrito, porque lo que te está pasando importa muchísimo y no tienes que vivir esto a solas.",
+      "Escucho cuánto estás sufriendo en este momento. Es una carga muy pesada, pero quiero que sepas que existen personas preparadas para escucharte y ayudarte.",
+      "Entiendo que estés sintiendo un agotamiento enorme y una profunda tristeza. Que busques escribirlo es un paso importante; tu vida importa de verdad."
+    ],
+    validations: [
+      "Cuando nos sentimos sobrepasados, podemos llegar a pensar que no hay salida, pero buscar ayuda humana y profesional permite aliviar ese peso.",
+      "No hay nada malo en sentirte superado por la situación; pero por favor, recuerda que esta oscuridad y desesperanza que sientes ahora sí puede tener alivio y recibir atención."
+    ],
+    actions: [
+      "Como no soy un profesional médico sino un bot, te pido encarecidamente que dejes cualquier objeto que pueda hacerte daño y te acerques a un adulto cercano para que te acompañe (un familiar, profesor, o tutor).",
+      "Tu seguridad es vital en este instante. Ve adonde haya una persona de confianza (en tu casa, en el colegio o con un vecino) y dile que no te estás sintiendo a salvo contigo mismo y necesitas compañía.",
+      "Si sientes que no puedes hablar con quienes están cerca, por favor marca inmediatamente a la Línea 113, opción 5, o a la central de emergencias, para recibir contención de manera gratuita y anónima."
+    ],
+    questions: [
+      "¿Tienes la posibilidad de ir a sentarte cerca de algún adulto o familiar en este preciso instante?",
+      "Por tu seguridad, ¿hay algún amigo de confianza, maestro o pariente a quien le puedas enviar un mensaje o llamar para decirle que te acompañen hoy?"
+    ]
+  },
 
   general_orientation: {
     openings: [
@@ -396,27 +468,26 @@ app.post("/api/chat", (req, res) => {
     const ctx = analyzeContext(messages);
     const intent = classifyIntent(ctx);
     
-    // Fallback dinámico si la categoría no tiene un banco específico programado aún
     const bank = RESPONSE_BANKS[intent.category] || RESPONSE_BANKS.general_orientation;
     
     let replyParts = [];
 
-    // Protocolos críticos urgentes (No usan validaciones largas, van directo a la acción)
-    if (intent.category === "sexual_violence_protocol" || intent.category === "self_harm_crisis" || intent.category === "immediate_danger") {
+    // Protocolos críticos urgentes (Van directo a la acción, priorizan seguridad física)
+    if (intent.category === "sexual_violence_physical_damage" || intent.category === "sexual_violence_protocol" || intent.category === "self_harm_crisis" || intent.category === "immediate_danger") {
       if (bank.openings) replyParts.push(pickVariant(bank.openings, sessionId, intent.category + "_open"));
+      if (bank.validations && intent.category === "self_harm_crisis") replyParts.push(pickVariant(bank.validations, sessionId, intent.category + "_val"));
       if (bank.actions) replyParts.push(pickVariant(bank.actions, sessionId, intent.category + "_act"));
       if (bank.questions) replyParts.push(pickVariant(bank.questions, sessionId, intent.category + "_q"));
       
       // Agregar recurso oficial
       if (intent.category === "immediate_danger") replyParts.push(OFFICIAL_RESOURCES.emergencyPeru);
-      if (intent.category === "sexual_violence_protocol") replyParts.push(OFFICIAL_RESOURCES.sexualViolencePeru);
+      if (intent.category === "sexual_violence_physical_damage" || intent.category === "sexual_violence_protocol") replyParts.push(OFFICIAL_RESOURCES.sexualViolencePeru);
+      if (intent.category === "self_harm_crisis") replyParts.push(OFFICIAL_RESOURCES.mentalHealthPeru);
     } else {
       // Flujo de conversación estándar (Empatía -> Validación -> Acción -> Pregunta)
       if (bank.openings) replyParts.push(pickVariant(bank.openings, sessionId, intent.category + "_open"));
       if (bank.validations) replyParts.push(pickVariant(bank.validations, sessionId, intent.category + "_val"));
       if (bank.actions) replyParts.push(pickVariant(bank.actions, sessionId, intent.category + "_act"));
-      
-      // La pregunta al final mantiene la conversación viva
       if (bank.questions) replyParts.push(pickVariant(bank.questions, sessionId, intent.category + "_q"));
     }
 
@@ -436,5 +507,5 @@ app.post("/api/chat", (req, res) => {
 
 // Iniciar el servidor
 app.listen(port, () => {
-  console.log(`LUMY v2.5 funcionando en el puerto ${port}`);
+  console.log(`LUMY v2.6 funcionando en el puerto ${port}`);
 });
